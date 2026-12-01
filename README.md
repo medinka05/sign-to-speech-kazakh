@@ -17,6 +17,8 @@ Blue gloves are used for segmentation (this is the one change from the interim r
 | 6 | Play cached Piper audio | `makeSpeechCache.m`, `speakLabel.m` | III-D |
 | 7 | Per-class accuracy, 20×20 confusion matrix, latency | `evaluate.m` | III-E |
 
+Live: `liveDemo.m` (webcam loop), `processFrame.m` (one frame, shared with `extractTrack`), `classifyTrack.m` (track → label → speech, shared with `recognizeClip`).
+
 Helpers: `config_params.m` (all thresholds), `vocabulary.m` (20 signs), `findClip.m`, `buildTemplates.m`, `printRules.m`, `calibrateGloveHSV.m`, `showResult.m`, `main_demo.m`.
 
 ## 2. File names
@@ -61,6 +63,19 @@ Only ASCII in file names (Kazakh letters in names break on some Windows setups).
 7. Later: `evaluate("tune")` while tuning, `evaluate("test")` once at the end.
 
 Toolboxes: Image Processing (`bwskel`, `bwdist`, `regionprops` …), Signal Processing (`dtw`). MATLAB R2020a or newer (UTF-8 `.m` files).
+
+## 3b. Live version (webcam)
+
+`liveDemo` runs the same pipeline on a live camera. Every frame goes through `processFrame` (resize + glove mask), and when a sign is finished the buffered frames go to `classifyTrack`. That is the same code `recognizeClip` uses, so templates, rules and DTW stay the same.
+
+1. Install **MATLAB Support Package for USB Webcams** (Add-Ons → Get Add-Ons, free). Check it with `webcamlist`. A phone can be the camera too (Continuity Camera on Mac, or apps like DroidCam / Camo / iVCam).
+2. Set the `P.live*` values in `config_params.m`: camera, resolution, `liveScale` (a hand should be about 60–100 px wide), and `liveMirror` (the templates are not mirrored, so turn off selfie mirroring).
+3. Run `liveDemo`. Hold your hands at rest for 2 s (it learns the rest position), then press **c** to calibrate the glove colour under the live lighting. This is saved to `glove_hsv_live.mat`, so the video thresholds are not changed.
+4. Sign like in the clips: **rest → sign → back to rest**. The sign ends after the hands have been at rest (or out of the frame) for `P.liveEndSec`. Then it is classified and the audio plays. Keys: **q** quit, **r** learn rest again, **c** calibrate.
+
+The window shows the glove mask (cyan), the rest zone (yellow circle), the state (`REST` / `SIGN` / `WAIT`), the fps, and the last word. The latency is printed for every sign. It now includes the `liveEndSec` wait at the end of the sign, so lower `liveEndSec` for faster answers (but too low cuts signs that pause in the middle).
+
+Tuning: if signs start by themselves, increase `liveRestRadius` or `liveStartFrames`. If a sign is cut into two, increase `liveEndSec`. If the fps is below ~15, lower the resolution or `liveScale`.
 
 ## 4. Why each choice
 

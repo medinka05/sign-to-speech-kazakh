@@ -64,6 +64,22 @@ P.testReps    = 7:15;    % r07-r15 = test only
 P.piperExe   = fullfile(pwd, 'piper', 'piper.exe');
 P.piperModel = fullfile(pwd, 'piper', 'kk_KZ-issai-high.onnx');    % Kazakh voice model (+ its .onnx.json next to it)
 
+%% ---------- Live webcam mode (liveDemo.m) ----------
+P.liveCamera      = 1;          % webcam index or name, see webcamlist (a phone can be a webcam too)
+P.liveResolution  = '640x480';  % '' = camera default. Bigger = slower
+P.liveScale       = 1.0;        % 640x480 is already small. Use ~0.5 for 1280x720
+P.liveRotateDeg   = 0;          % rotate the camera image if needed
+P.liveMirror      = false;      % true if the camera gives a mirrored (selfie) image;
+                                %   templates were recorded NOT mirrored, left/right matters for DTW
+P.liveCalibFile   = fullfile(pwd, 'glove_hsv_live.mat');  % live lighting differs -> own thresholds
+P.liveRestSec     = 2;          % at start: hold hands at rest this long -> learn rest position
+P.liveRestRadius  = 1.0;        % hand closer than this many hand-sizes to rest = "at rest" (TUNE)
+P.liveStartFrames = 3;          % away from rest for this many frames in a row -> sign started
+P.liveEndSec      = 0.4;        % back at rest (or hands gone) this long -> sign finished
+P.livePreSec      = 0.3;        % rest frames kept before the start (activeRange expects some rest)
+P.liveMinSec      = 0.3;        % shorter movements are ignored (twitches)
+P.liveMaxSec      = 5;          % longer than this -> classify anyway, then wait for rest
+
 %% ---------- Load calibrated glove thresholds if they exist ----------
 if isfile(P.calibFile)                 % calibrateGloveHSV saved better numbers?
     C = load(P.calibFile);             % load them
