@@ -1,0 +1,302 @@
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% ROBT310 Final Project report -- updated to the final MATLAB code (blue gloves).
+% Compile with XeLaTeX or LuaLaTeX (fontspec), then BibTeX, then XeLaTeX twice.
+% New references are in references_new.bib -- copy them into references.bib.
+% Lines marked "% CONFIRM" need a check by the team before submission.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\documentclass[journal,twoside,web]{ieeecolor}
+\usepackage{scalerel}
+\usepackage{fontspec}
+\setmainfont{Liberation Serif}   % Times-like font, supports Cyrillic
+\setsansfont{Liberation Sans}
+\setmonofont{Liberation Mono}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{tikz}
+
+\usetikzlibrary{svg.path}
+
+\definecolor{orcidlogocol}{HTML}{A6CE39}
+\tikzset{
+	orcidlogo/.pic={
+		\fill[orcidlogocol] svg{M256,128c0,70.7-57.3,128-128,128C57.3,256,0,198.7,0,128C0,57.3,57.3,0,128,0C198.7,0,256,57.3,256,128z};
+		\fill[white] svg{M86.3,186.2H70.9V79.1h15.4v48.4V186.2z}
+		svg{M108.9,79.1h41.6c39.6,0,57,28.3,57,53.6c0,27.5-21.5,53.6-56.8,53.6h-41.8V79.1z M124.3,172.4h24.5c34.9,0,42.9-26.5,42.9-39.7c0-21.5-13.7-39.7-43.7-39.7h-23.7V172.4z}
+		svg{M88.7,56.8c0,5.5-4.5,10.1-10.1,10.1c-5.6,0-10.1-4.6-10.1-10.1c0-5.6,4.5-10.1,10.1-10.1C84.2,46.7,88.7,51.3,88.7,56.8z};
+	}
+}
+
+\newcommand\orcidicon[1]{\href{https://orcid.org/#1}{\mbox{\scalerel*{
+				\begin{tikzpicture}[yscale=-1,transform shape]
+				\pic{orcidlogo};
+				\end{tikzpicture}
+			}{|}}}}
+\usepackage{hyperref} %<--- Load after everything else
+\usepackage{epsfig}
+\usepackage{epstopdf}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{bm}
+\usepackage{graphicx}
+
+\usepackage[font=footnotesize,skip=4pt]{subcaption}
+\usepackage[font=footnotesize,skip=2pt]{caption}
+
+\usepackage{jsen}
+\usepackage{cite}
+\usepackage{amsfonts}
+\usepackage{algorithmic}
+\usepackage{textcomp}
+\usepackage{wrapfig}
+\usepackage{multirow,bigstrut}
+\usepackage{algorithm}
+\usepackage{siunitx}
+\usepackage{url}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+		T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+\title{\large \textbf{ROBT310 Final Project: Sign-to-Speech Translation for Kazakh Sign Language Using Classical Image Processing}}
+	\author{Medina Kaiyrbek$^{\orcidicon{0000-0000-0000-0000}}$, Dayana Iskhakova$^{\orcidicon{0000-0000-0000-0000}}$,\\ Ali Kaiyrdykozha$^{\orcidicon{0000-0000-0000-0000}}$
+}
+	\IEEEtitleabstractindextext{%
+		\begin{abstract}
+Sign language recognition can help deaf and hard-of-hearing people talk with people who do not know sign language. Most modern systems use deep learning, but they need large datasets and strong hardware, and such datasets are hard to find for Kazakh Sign Language (KRSL). In this project we built a sign-to-speech system for KRSL that uses only classical image processing and does not need any training. The system recognizes 20 signs: 4 static letters of the manual alphabet and 16 dynamic words and phrases. The signer wears blue gloves, and the hands are found by HSV colour thresholding of the glove, followed by small morphological operations. The system first decides if a sign is static or dynamic from how long the hand stays still. For static signs, the hand mask is thinned to a pruned 1-pixel skeleton, the palm centre is found with the distance transform, and simple IF-THEN rules on the finger count, finger direction, solidity and aspect ratio give the letter. For dynamic signs, the centroid of the hands is tracked over time, normalized, and compared with one stored template per sign using dynamic time warping (DTW). The recognized sign is spoken in Kazakh with the offline Piper text-to-speech engine and a voice trained on the ISSAI KazakhTTS dataset. The audio is generated in advance, so speech adds almost no delay. The system works both on recorded video clips and live from a webcam. It is evaluated by per-class accuracy, a $20\times20$ confusion matrix, and the latency from the end of a sign to the start of the audio.
+		\end{abstract}
+
+		\begin{IEEEkeywords}
+	Kazakh Sign Language, hand gesture recognition, colour glove segmentation, HSV thresholding, skeletonization, distance transform, dynamic time warping, text-to-speech.
+			\end{IEEEkeywords}
+		\vspace{6pt}
+		\noindent\includegraphics[width=\textwidth]{pipeline}% pipeline figure: UPDATE it to show "blue glove HSV" instead of "skin HSV"
+		}
+
+	\maketitle
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\section{Introduction}
+Hand gesture recognition is useful for assistive communication, because it can turn sign language into text or speech \cite{yasen2019systematic}. According to recent literature, deep learning gives the best accuracy for this task, but it needs a lot of labelled data and computation \cite{chen2014real}. For Kazakh Sign Language (KRSL) this is a real problem, since large public datasets almost do not exist. For this reason we decided to use a classical, deterministic pipeline that works in a controlled setting: a fixed camera, a plain background, constant lighting, the same clothes and one signer.
+
+In the first version of the project we planned to find the hands by HSV skin thresholding. When we looked at our recorded clips, we saw that this does not work well in our room: the wall behind the signer is beige, which is close to skin colour, and the face is also skin, so a skin threshold would select the wall and the face together with the hands. Because of this, the signer now wears bright blue gloves, and we threshold the glove colour instead of skin. Colour gloves are a known way to make hand tracking simple and reliable \cite{wang2009glove}. The rest of the pipeline stays classical: the hand mask is reduced to a skeleton and classified by explicit rules for static signs, and the hand trajectory is matched with DTW for dynamic signs. The recognized sign is then spoken by a Kazakh text-to-speech (TTS) engine.
+
+Our vocabulary has 20 KRSL signs: 4 static letters and 16 dynamic words and phrases (greetings, questions and basic requests). The goal is a working prototype for which we measure per-class accuracy, the confusion matrix and the latency. In addition to recorded clips, the same code also runs live from a webcam.
+
+\section{Related Work}
+Vision-based gesture recognition methods can be divided into classical geometric methods and learning-based methods \cite{yasen2019systematic}.
+
+\subsection{Classical vs. Machine Learning Methods}
+Yasen and Jusoh \cite{yasen2019systematic} compared traditional hand analysis with neural networks in a large survey. Deep learning generalizes better and is more precise, while classical algorithms need no training and their decisions are easy to explain in a controlled environment. Linardakis et al. \cite{linardakis2025survey} reviewed recent vision-based methods and pointed out the main problems: hand occlusion, changes in lighting, and computational cost. These problems are one more reason to use a controlled setting for a simple system. Li et al. \cite{li2019dynamic} noted that Hidden Markov Models need a lot of training data, while dynamic time warping (DTW) compares a gesture with one stored template and needs no training. This fits our training-free design.
+
+\subsection{Segmentation and Hand Isolation}
+Clean hand segmentation is needed before any feature can be extracted. Akoum and Mawla \cite{akoum2015hand} extracted the hand region for ASL using edge detection and colour space transformations. Chen et al. \cite{chen2014real} used HSV skin thresholding with background subtraction and then extracted finger segments. Zahra et al. \cite{zahra2023camera} used Otsu thresholding and the convex hull to count extended fingers. Al Naffakh et al. \cite{alnaffakh2021skin} reviewed skin detection studies from 1998 to 2019. They found that RGB, YCbCr and HSV are the most used colour spaces, that HSV is convenient because it separates colour (hue) from brightness, and that thresholding is the simplest and fastest method. They also reported that changes in lighting and skin-like backgrounds are the main sources of error. This is exactly the problem we met with our beige wall. Wang and Popovi\'c \cite{wang2009glove} solved a similar problem by putting a coloured glove on the hand, which turns hand detection into a simple colour search. We use the same idea in its simplest form: one plain colour (blue) for the whole glove.
+
+\subsection{Skeletonization and Geometric Classification}
+A binary hand mask can be turned into a skeleton, which allows classification without learning. Jain and Kumar \cite{jain2017sequential} analysed thinning algorithms that produce a 1-pixel skeleton without any learned parameters. Chen et al. \cite{chen2014real} used skeleton endpoints and branch points to build IF-THEN rules based on the number of extended fingers and their angles. However, skeletons are sensitive to small noise on the contour, which creates short false branches. Shen et al. \cite{shen2013skeleton} described skeleton pruning as a trade-off between a simple skeleton and good shape reconstruction, and removed end branches step by step. Their method is accurate but slow, so we use only its main idea in a simple form: we remove end branches shorter than a length threshold.
+
+Li and Zhang \cite{li2022static} used the number, direction, position and shape of extended fingers as features. Their final classifier was a deep sparse autoencoder, but the same features can also be used in rules. Khaliluzzaman et al. \cite{khaliluzzaman2024comparative} compared a classical method based on HSV skin segmentation and convexity defects with YOLOv3 on six gestures, which shows that classical features are enough for a small vocabulary.
+
+Distances and angles of fingers need a stable reference point on the hand. Raheja et al. \cite{raheja2011tracking} found the palm centre as the maximum of the distance transform of the hand mask and reported about 90\% correct palm centre detection. They used a Kinect depth sensor for segmentation, but the distance transform works on any binary mask, so we apply it to our glove mask.
+
+\subsection{Dynamic Gesture Recognition}
+Some signs are defined by motion and not by a still handshape. Li et al. \cite{li2019dynamic} extracted the moving hand with three-frame differencing, cleaned it with erosion and dilation, and used the centroid of the hand in each frame as the gesture trajectory. Trajectories were classified by DTW against one template per gesture, with a restricted search path to make it faster. They reported about 80--90\% recognition on six dynamic gestures. We use the same centroid trajectory and restricted DTW, but we get the hand region from the glove colour instead of frame differencing.
+
+\subsection{Comparison of Reviewed Methods}
+Table~\ref{tab:related} compares the reviewed works. We can make three observations. First, all classical methods depend on a controlled setting (a fixed background, a depth sensor, or a coloured glove), and the surveys \cite{linardakis2025survey,alnaffakh2021skin} confirm that lighting and background are the main causes of failure. Second, most classical works handle only static poses with a small vocabulary, and only \cite{li2019dynamic} handles motion, so a system that combines skeleton rules for static signs with DTW for dynamic signs is still missing. Third, the reported results are measured on different tasks and datasets and cannot be compared directly. As far as we know, none of these works targets KRSL, so we need our own evaluation (Section~\ref{sec:eval}).
+
+\begin{table*}[!t]
+\centering
+\small
+\caption{Comparison of the reviewed methods (n/r = not reported in the reviewed text).}
+\label{tab:related}
+\begin{tabularx}{\textwidth}{@{}p{2.1cm}XXcX@{}}
+\toprule
+\textbf{Work} & \textbf{Segmentation / input} & \textbf{Features and classifier} & \textbf{Training} & \textbf{Reported result} \\
+\midrule
+\cite{chen2014real} & HSV skin, background subtraction & Skeleton endpoints/branches, IF-THEN rules & No & n/r \\
+\cite{akoum2015hand} & Edge detection, colour spaces (ASL) & Outer contour & No & n/r \\
+\cite{zahra2023camera} & Otsu threshold & Convex hull, finger count & No & n/r \\
+\cite{khaliluzzaman2024comparative} & HSV skin & Convexity defects (6 gestures); YOLOv3 as baseline & No (classical) & n/r \\
+\cite{li2022static} & Skin colour, convex decomposition & Finger number, direction, position, shape; sparse autoencoder & Yes & n/r \\
+\cite{raheja2011tracking} & Kinect depth & Distance transform, palm centre, fingertips & No & $\approx$90\% palm-centre detection \\
+\cite{wang2009glove} & Coloured glove & Glove pattern lookup for 3-D hand pose & Database & n/r \\ % CONFIRM after reading the paper
+\cite{li2019dynamic} & Three-frame difference (static camera) & Centroid trajectory, DTW with one template & No & $\approx$80--90\% on 6 dynamic gestures \\
+\textbf{Ours} & HSV threshold of blue gloves, fixed setup & Pruned skeleton + IF-THEN rules (static); centroid trajectory + DTW (dynamic) & No & 20 KRSL signs (Section~\ref{sec:results}) \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\section{Methodology}
+
+\subsection{Language and Vocabulary}
+We work with Kazakh Sign Language. The vocabulary has 20 signs: 4 static signs (the letters А, Ә, Б, В of the manual alphabet) and 16 dynamic signs (Table~\ref{tab:vocab}). All four letters are made with one hand. Seven of the dynamic signs use two hands. Each sign has a Kazakh text label that is spoken by the TTS engine.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Vocabulary of the system (20 signs).}
+\label{tab:vocab}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Type} & \textbf{Signs (English meaning)} \\
+\midrule
+Static, one hand (4) & А, Ә, Б, В \\
+Dynamic, one hand (9) & рақмет (thank you), иә (yes), жоқ (no), білу (to know), жас (young/age), жиырма (twenty), жүз (hundred), қайда? (where?), қашан? (when?) \\
+Dynamic, two hands (7) & сәлеметсіз бе (hello), сау болыңыз (goodbye), менің атым (my name is), атыңыз кім? (what is your name?), не? (what?), көмек (help), кешірім сұрау (to apologize) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+% CONFIRM: in vocabulary.m, көмек (komek) is marked "static" with 2 hands. The code never
+% classifies a two-handed sign as static, so set it to "dynamic" there to match this table.
+
+\subsection{Recording Protocol}
+\label{sec:recording}
+\begin{figure*}[!t]
+\centering
+\begin{subfigure}{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{sample_static}% UPDATE: frame with blue gloves
+\caption{Static sign: Б}
+\end{subfigure}\hfill
+\begin{subfigure}{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{sample_one_hand}% UPDATE: frame with blue gloves
+\caption{One-handed dynamic sign: қайда? (where?)}
+\end{subfigure}\hfill
+\begin{subfigure}{0.32\textwidth}
+\centering
+\includegraphics[width=\linewidth]{sample_two_hands}% UPDATE: frame with blue gloves
+\caption{Two-handed dynamic sign: менің атым (my name is)}
+\end{subfigure}
+\caption{Sample frames from the recorded clips (iPhone 16 Pro, 1920$\times$1080, 60 fps, about 1 m from the signer, blue gloves).}
+\label{fig:samples}
+\end{figure*}
+We recorded the videos ourselves in constant conditions, so that the assumptions of the pipeline hold:
+\begin{itemize}
+\item \textbf{Camera:} one fixed iPhone 16 Pro, 1920$\times$1080 at 60 fps, about 1 m from the signer. Clips are saved as \texttt{.MOV} files.
+\item \textbf{Scene:} plain beige wall, constant white lighting, the signer in the same place and in the same dark navy shirt.
+\item \textbf{Gloves:} bright blue gloves on both hands. Blue does not appear anywhere else in the scene except the shirt, which is much darker.
+\item \textbf{Clip format:} one sign per clip; every clip starts and ends with the hands at rest. Static letters are held for about 2 s, dynamic signs take about 1--3 s.
+\item \textbf{Repetitions and split:} % CONFIRM: how many repetitions are recorded now
+15 repetitions of each sign by one signer. Repetition 1 is the template, repetitions 2--6 are used only for tuning thresholds, and repetitions 7--15 are used only for the final test.
+\item \textbf{File names:} \texttt{S<id>\_<key>\_r<rep>}, for example \texttt{S05\_rakhmet\_r01.MOV}, with only ASCII letters, because Kazakh letters in file names caused problems on Windows.
+\end{itemize}
+
+\subsection{Recognition Pipeline}
+The system is written in MATLAB with the Image Processing Toolbox and the Signal Processing Toolbox (for \texttt{dtw}). Each step is a separate function, and all thresholds are stored in one configuration file. The steps are described below.
+
+\subsubsection{Frame preparation}
+Every frame is resized by a factor of 0.4 (from 1080$\times$1920 to 432$\times$768) and only every second frame is used (60 fps $\rightarrow$ 30 fps). At this size the hand is still about 80 pixels wide, which is enough for a skeleton, and 30 fps is enough for hand motion. Together these two steps make processing about 12 times faster, which helps us reach a low latency.
+
+\subsubsection{Glove segmentation}
+The frame is converted to HSV. A pixel belongs to the glove if
+\begin{equation}
+H_{\min} \le H \le H_{\max}, \qquad S \ge S_{\min}, \qquad V \ge V_{\min}.
+\end{equation}
+The hue range selects blue. The saturation limit removes the grey and beige wall. The brightness limit separates the bright glove from the dark navy shirt, which has almost the same hue. The four thresholds are chosen with a small calibration tool: on one frame we draw a polygon inside the glove and another on the shirt. The hue range is taken from the 1st--99th percentiles of the glove pixels, and the $V$ limit is placed halfway between the darkest glove pixels and the brightest shirt pixels.
+
+After thresholding we apply a morphological opening with a disk of radius 1 to remove single noisy pixels and a closing with radius 2 to close small cracks. We keep the closing small on purpose, because a larger one would join the fingers together and break the finger count. Holes inside the glove (folds and shadows) are filled, blobs smaller than 0.2\% of the frame are removed, and the two largest blobs are kept as the hands. For every frame we save the mask, the area-weighted centroid of all hand blobs, the number of blobs, and the hand size $s_{hand}=\sqrt{A_{\max}}$, where $A_{\max}$ is the area of the larger blob. The hand size is our unit of length, so the features do not depend on the distance to the camera.
+
+\subsubsection{Start and end of the sign}
+Each clip starts and ends at rest, and the movement of raising and lowering the hands looks the same for every sign. We remove it as follows: the rest position is the hand centroid in the first (or last) frame where a hand is visible, and frames are cut from the start (or end) while the hand stays closer than $0.6\,s_{hand}$ to that position. This also works when the hands are out of the frame at rest.
+
+\subsubsection{Static or dynamic}
+A static letter is not completely still, because the hand still moves up and down. So instead of total displacement, we look for a hold. The speed of the smoothed centroid $\mathbf{c}_t$ is measured in hand sizes per second:
+\begin{equation}
+v_t = \frac{\norm{\mathbf{c}_{t+1}-\mathbf{c}_t}\, f_s}{s_{hand}},
+\end{equation}
+where $f_s$ is the frame rate. A frame is ``still'' if $v_t < 0.4$. We find the longest run of still frames. The sign is static if this run lasts at least 0.5 s and the sign is made with one hand (two blobs in less than 30\% of the frames). All four letters are one-handed, so two-handed signs are always treated as dynamic. The middle frame of the hold is used for the static features.
+
+\subsubsection{Skeleton and palm centre (static signs)}
+On the hold frame we keep the largest blob and compute its distance transform. The maximum of the distance transform is the centre of the largest circle inside the hand, which is the palm centre \cite{raheja2011tracking}, and its value $r$ is the palm radius. The mask is thinned to a 1-pixel skeleton \cite{jain2017sequential}, and end branches shorter than $0.35\,r$ are removed, which is our simple version of skeleton pruning \cite{shen2013skeleton}. A skeleton endpoint is counted as an extended finger if it is farther than $1.6\,r$ from the palm centre and does not point straight down (within $\pm35^\circ$), because the downward endpoint is the wrist where the glove ends. Following \cite{chen2014real,li2022static}, we compute the number of fingers, their mean direction (circular mean of the angles), their spread and maximum length. We also compute the solidity (area divided by convex hull area: high for a fist, low for spread fingers, similar to the convex hull idea in \cite{zahra2023camera}) and the height-to-width ratio of the bounding box.
+
+\subsubsection{IF-THEN rules (static signs)}
+Each letter $L$ has one explicit rule:
+\begin{quote}
+IF $n = n_L$ AND $|sol - sol_L| \le 0.06$ AND $|asp - asp_L| \le 0.25$ AND $|\theta - \theta_L| \le 25^\circ$ THEN the letter is $L$.
+\end{quote}
+The values $n_L$, $sol_L$, $asp_L$ and $\theta_L$ are measured on the template clip of each letter, so we did not choose them by hand, but they can still be read and edited as normal text. The direction condition is only checked if the letter has extended fingers. If no rule fires, the output is ``unknown''. If several rules fire, the closest one wins. Some letters, for example В, have fingers held together, so their skeleton has one branch instead of four. This is not a problem, because each rule uses the values that were measured on the template, not the ``true'' number of fingers.
+
+\subsubsection{Trajectory and DTW (dynamic signs)}
+As in \cite{li2019dynamic}, the centroid of the hand region in each frame forms the trajectory. For two-handed signs it is the centroid of the union of both blobs. Frames where the glove was lost are filled by linear interpolation, and a moving average of 5 frames removes jitter. Then the trajectory is normalized for position and scale:
+\begin{equation}
+\tilde{\mathbf{c}}_t = \frac{\mathbf{c}_t - \bar{\mathbf{c}}}{s_{hand}},
+\end{equation}
+where $\bar{\mathbf{c}}$ is the mean point of the trajectory. This trajectory is compared with each of the 16 templates using DTW. The warping path is restricted to a band of 20\% of the longer sequence (a Sakoe--Chiba band, like the restricted search path in \cite{li2019dynamic}), and the distance is divided by the total length so that longer signs are not punished:
+\begin{equation}
+d(X,Y) = \frac{\mathrm{DTW}(X,Y)}{N_X + N_Y}.
+\end{equation}
+We added three simple rules on top of the DTW distance. First, if the number of hands is different from the template, the distance is multiplied by 1.5. This is a soft penalty, because two hands that touch can merge into one blob. Second, some signs have almost the same path but a different handshape, so if the two best templates are within 15\% of each other, the finger count measured at 15\% of the motion decides between them. Third, if the best distance is larger than a rejection threshold, the output is ``unknown''. This threshold is set on the tuning clips. % CONFIRM final value of rejectThr
+
+\subsection{Text-to-Speech}
+The recognized label is spoken in Kazakh with Piper, a fast offline neural TTS engine \cite{piper}. We use its Kazakh voice \texttt{kk\_KZ-issai-high} \cite{pipervoices}, which is trained on the KazakhTTS corpus released by the Institute of Smart Systems and Artificial Intelligence (ISSAI) at Nazarbayev University \cite{kazakhtts2021}. Since the vocabulary has only 20 items, we generate one \texttt{.wav} file per sign once, before running the system. At run time MATLAB only starts playback of the right file, so the speech step adds almost no delay. The Kazakh text is given to Piper through a UTF-8 text file, because Kazakh letters were often broken when passed on the Windows command line.
+
+\subsection{Live Mode}
+The same functions also work on a live webcam stream. Each camera frame goes through the same frame preparation and glove segmentation. Instead of clip boundaries, a small state machine decides when a sign starts and ends. At start, the signer holds the hands at rest for 2 s and the rest position is learned (if the hands are out of the frame at rest, ``no hand'' counts as rest). A sign starts when the hand leaves the rest zone for 3 frames in a row, and it ends when the hands are back at rest for 0.4 s. The buffered frames, including 0.3 s of rest before the sign, then go through exactly the same steps as a recorded clip. Because the lighting in the room can differ from the recordings, the glove thresholds can be calibrated again on a live frame. The live mode needs the MATLAB Support Package for USB Webcams.
+
+\subsection{Implementation}
+The code is written in MATLAB and organized as small functions, one per step of the pipeline. Some short code snippets, such as \ldots{} % CONFIRM: say what was adapted (e.g. reading video frames, calling Piper)
+were adapted from a public GitHub repository \cite{snippetrepo}. All thresholds are stored in one configuration function, so they can be changed in one place.
+
+\subsection{Evaluation Metrics}
+\label{sec:eval}
+The system is evaluated on the test clips (repetitions 7--15) with the following metrics:
+\begin{itemize}
+\item \textbf{Per-class accuracy} for each of the 20 signs and the overall accuracy. Our target is at least 85\% overall, which is in line with the 80--90\% reported in \cite{li2019dynamic}.
+\item \textbf{Confusion matrix} ($20\times20$), to see which signs are confused with each other.
+\item \textbf{Latency:} the time from the moment the last frame of the sign is processed to the start of the audio. It includes the processing of the rest frames after the sign, the classification and the start of playback, but not the recording time of the clip. Our target is less than 1 s. In live mode the latency also includes the 0.4 s wait used to detect the end of the sign.
+\end{itemize}
+With 15 repetitions per sign, each sign has 1 template clip, 5 tuning clips and 9 test clips, which gives 180 test clips in total. Since there is only one signer, the results show the accuracy for this signer only.
+
+\section{Results}
+\label{sec:results}
+% CONFIRM: fill in after running evaluate("test") once. Do not tune anything after that.
+% Suggested content: overall accuracy, a per-class accuracy table, the confusion matrix
+% figure, and the mean / maximum latency.
+The results on the 180 test clips are given in Table~\ref{tab:results} and Fig.~\ref{fig:confusion}. % CONFIRM
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Results on the test clips.}
+\label{tab:results}
+\begin{tabular}{@{}lc@{}}
+\toprule
+\textbf{Metric} & \textbf{Value} \\
+\midrule
+Overall accuracy (static) & --- \\
+Overall accuracy (dynamic) & --- \\
+Overall accuracy (all 20 signs) & --- \\
+Mean latency (offline clips) & --- \\
+Mean latency (live) & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\linewidth]{confusion}% confusion.png from evaluate.m
+\caption{Confusion matrix on the test clips.}
+\label{fig:confusion}
+\end{figure}
+
+\section{Discussion}
+The main design change in this project was the move from skin segmentation to blue gloves. With our beige wall, skin thresholding could not separate the hands from the background and the face, while the glove gives an almost clean mask with very simple thresholds. The price is that the system now needs gloves, so it is less natural for real users. The only difficult part of the glove segmentation is the navy shirt, which has the same hue as the glove; this is solved by the brightness threshold and by calibration, but it depends on good lighting.
+
+Several limitations should be mentioned. The letters А and Ә may look very similar in one still frame, so their rules may overlap. The trajectory is normalized for position, so two signs with the same path at different places on the body cannot be separated; adding the mean position as a third DTW channel could fix this. All data comes from one signer, so the system has not been tested on other people. Finally, iPhone videos are recorded in HEVC by default, which MATLAB on Windows cannot always open; converting them to H.264 or installing the HEVC codec fixes this.
+
+\section{Conclusion}
+We built a training-free sign-to-speech system for 20 KRSL signs that uses only classical image processing. Blue gloves and HSV thresholding give a reliable hand mask in our setting. Static letters are recognized with a pruned skeleton, the palm centre from the distance transform and explicit IF-THEN rules, and dynamic signs with a normalized centroid trajectory and DTW against one template per sign. The result is spoken in Kazakh with Piper and the ISSAI KazakhTTS voice. The system runs on recorded clips and live from a webcam. In future work we would like to remove the gloves by using skin segmentation with face removal, add more signers, and extend the vocabulary.
+
+	\bibliographystyle{IEEEtran}
+    \bibliography{references}
+
+% \begin{IEEEbiography}{Medina Kaiyrbek} Contribution to project: implemented ... .\end{IEEEbiography}
+% \begin{IEEEbiography}{Dayana Iskhakova} Contribution to project: implemented ... .\end{IEEEbiography}
+% \begin{IEEEbiography}{Ali Kaiyrdykozha} Contribution to project: implemented ... .\end{IEEEbiography}
+
+\vfill
+\strut
+\end{document}
