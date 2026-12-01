@@ -15,6 +15,10 @@ function liveDemo()
 % Needs: "MATLAB Support Package for USB Webcams" (Add-On Explorer, free).
 
 P = config_params();
+if ~isfield(P, 'liveScale')
+    error(['config_params has no live settings. Use the config_params.m from the same ' ...
+           'commit as liveDemo.m (check: which config_params -all)']);
+end
 P.scale     = P.liveScale;               % live camera has its own size / rotation
 P.rotateDeg = P.liveRotateDeg;
 P = loadCalib(P, P.liveCalibFile);       % live glove thresholds, if calibrated
@@ -35,8 +39,11 @@ cleanup = onCleanup(@() delete(cam));    % release the camera even after an erro
 
 %% ---------- window ----------
 key = '';                                % last pressed key (set by onKey below)
+stopNow = false;                         % set by q or by closing the window
 fig = figure('Name', 'Sign-to-Speech LIVE  (q = quit, r = rest, c = calibrate)', ...
-             'NumberTitle', 'off', 'KeyPressFcn', @onKey);
+             'NumberTitle', 'off', 'KeyPressFcn', @onKey, 'CloseRequestFcn', @onClose);
+% Closing the window only sets stopNow; the window is deleted after the loop,
+% so we never draw into a deleted window in the middle of a frame.
 [~, ~, fr] = processFrame(grabFrame(cam, P), P);
 hImg = imshow(fr);  hold on;
 hRest = rectangle('Position', [0 0 1 1], 'Curvature', [1 1], 'EdgeColor', 'y', ...
@@ -57,9 +64,9 @@ restSince = NaN;              % time when the current run of rest frames began
 segStart = 0;                 % buffer index of the first frame of the sign
 tPrev = 0;  fpsEst = 0;
 
-while ishandle(fig)
+while ~stopNow
     switch key                                   % keyboard commands
-        case 'q', break;
+        case 'q', stopNow = true; break;
         case 'r', key = ''; rest = learnRest(); B = emptyTrack(); state = "REST"; continue;
         case 'c', key = ''; calibrateLive(); continue;
     end
@@ -121,10 +128,18 @@ while ishandle(fig)
     drawnow limitrate;
 end
 
+if isvalid(fig), delete(fig); end        % now it is safe to close the window
+fprintf('Live demo stopped.\n');
+
 %% ================= nested helpers (they share the variables above) =================
 
     function onKey(~, evt)
         key = evt.Character;
+        if strcmp(key, 'q'), stopNow = true; end
+    end
+
+    function onClose(~, ~)
+        stopNow = true;                  % main loop stops and deletes the window
     end
 
     function rest = learnRest()
@@ -132,7 +147,7 @@ end
         set(hLbl, 'String', '');
         C = zeros(0, 2);  H = [];  n = 0;
         t1 = tic;
-        while toc(t1) < P.liveRestSec && ishandle(fig)
+        while toc(t1) < P.liveRestSec && ~stopNow
             [m, ff, fr1] = processFrame(grabFrame(cam, P), P);
             n = n + 1;
             if ff.area > 0
@@ -143,6 +158,7 @@ end
             set(hTxt, 'String', sprintf('Hold hands at REST ... %.1f s', P.liveRestSec - toc(t1)));
             drawnow limitrate;
         end
+        if stopNow, rest = struct('pos', [], 'hs', NaN); return; end
         if numel(H) > 0.5 * n                   % hands visible at rest
             rest.pos = median(C, 1);
             rest.hs  = median(H);
