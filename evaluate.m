@@ -1,57 +1,54 @@
 function E = evaluate(whichSet)
-% EVALUATE  Metrics of Section III-E: per-class accuracy, overall accuracy,
-% 20x20 confusion matrix and latency.
-%   evaluate("tune")       -> reps 02-06, use this while changing thresholds
-%   evaluate("test")       -> reps 07-15, run ONLY at the end (final numbers)
-%   evaluate("templates")  -> r01 only, sanity check now (should be ~100%)
+% measures accuracy for every sign, overall accuracy, confusion matrix and latency
+% use "tune" while changing thresholds, "test" only once at the end, "templates" to check r01
 
-if nargin < 1, whichSet = "test"; end
-P = config_params();
-V = vocabulary();
-load(P.tplFile, 'TPL');
+if nargin < 1, whichSet = "test"; end            % default set is the test set
+P = config_params();                             % load settings
+V = vocabulary();                                % list of the 20 signs
+load(P.tplFile, 'TPL');                          % load the templates
 
-switch whichSet                                  % which repetitions to use
-    case "tune",      reps = P.tuneReps;
-    case "test",      reps = P.testReps;
-    case "templates", reps = P.templateRep;
+switch whichSet                                  % choose which repetitions to use
+    case "tune",      reps = P.tuneReps;         % tuning clips
+    case "test",      reps = P.testReps;         % test clips
+    case "templates", reps = P.templateRep;      % template clips
 end
 
-files = dir(fullfile(P.dataDir, 'S*_r*.*'));     % all clips
-yTrue = strings(0); yPred = strings(0); lat = [];
-for f = files.'
-    tok = regexp(f.name, '^S(\d+)_(.+)_r(\d+)\.\w+$', 'tokens', 'once');  % {id, key, rep}
-    if isempty(tok) || ~ismember(str2double(tok{3}), reps), continue; end
-    R = recognizeClip(fullfile(f.folder, f.name), TPL, P, false);  % no audio during evaluation
-    yTrue(end+1) = string(tok{2});  %#ok<AGROW>
-    yPred(end+1) = R.label;         %#ok<AGROW>
-    lat(end+1)   = R.latency;       %#ok<AGROW>
-    fprintf('%-28s -> %-16s %s\n', f.name, R.label, ternary(R.label == tok{2}, 'ok', 'WRONG'));
+files = dir(fullfile(P.dataDir, 'S*_r*.*'));     % all clips in the folder
+yTrue = strings(0); yPred = strings(0); lat = [];  % true labels, predicted labels and latencies
+for f = files.'                                  % go through all clips
+    tok = regexp(f.name, '^S(\d+)_(.+)_r(\d+)\.\w+$', 'tokens', 'once');  % get id, name and repetition from the file name
+    if isempty(tok) || ~ismember(str2double(tok{3}), reps), continue; end  % skip clips from other sets
+    R = recognizeClip(fullfile(f.folder, f.name), TPL, P, false);  % recognize the clip without audio
+    yTrue(end+1) = string(tok{2});               % save the true sign
+    yPred(end+1) = R.label;                      % save the predicted sign
+    lat(end+1)   = R.latency;                    % save the latency
+    fprintf('%-28s -> %-16s %s\n', f.name, R.label, ternary(R.label == tok{2}, 'ok', 'WRONG'));  % print the result
 end
-if isempty(yTrue), error('No clips found for set "%s".', whichSet); end
+if isempty(yTrue), error('No clips found for set "%s".', whichSet); end  % stop if no clips were found
 
-classes = [V.key; "unknown"];                    % 20 signs + reject class
-[~, ti] = ismember(yTrue, classes);              % true class index
-[~, pIdx] = ismember(yPred, classes);            % predicted class index
-CM = accumarray([ti(:) pIdx(:)], 1, [numel(classes) numel(classes)]);  % rows = true, cols = predicted
+classes = [V.key; "unknown"];                    % 20 signs plus unknown
+[~, ti] = ismember(yTrue, classes);              % number of the true class
+[~, pIdx] = ismember(yPred, classes);            % number of the predicted class
+CM = accumarray([ti(:) pIdx(:)], 1, [numel(classes) numel(classes)]);  % confusion matrix, rows are true, columns are predicted
 
 E.perClass = table(V.key, diag(CM(1:20, 1:20)) ./ max(sum(CM(1:20, :), 2), 1), ...
-                   'VariableNames', {'sign', 'accuracy'});           % correct / total for each sign
-E.overall  = mean(yTrue == yPred);
-E.CM       = CM;
-E.latencyMean = mean(lat);
-E.latencyMax  = max(lat);
+                   'VariableNames', {'sign', 'accuracy'});  % accuracy for every sign
+E.overall  = mean(yTrue == yPred);               % overall accuracy
+E.CM       = CM;                                 % save the confusion matrix
+E.latencyMean = mean(lat);                       % mean latency
+E.latencyMax  = max(lat);                        % maximum latency
 
-disp(E.perClass);
-fprintf('Overall accuracy: %.1f %%  (target >= 85 %%)\n', 100 * E.overall);
+disp(E.perClass);                                % print accuracy for every sign
+fprintf('Overall accuracy: %.1f %%  (target >= 85 %%)\n', 100 * E.overall);  % print overall accuracy
 fprintf('Latency: mean %.0f ms, max %.0f ms  (target < 1000 ms)\n', ...
-        1000 * E.latencyMean, 1000 * E.latencyMax);
+        1000 * E.latencyMean, 1000 * E.latencyMax);  % print latency in milliseconds
 
-figure;                                          % confusion matrix picture for the report
+figure;                                          % new window
 heatmap(cellstr(classes), cellstr(classes), CM, 'XLabel', 'Predicted', 'YLabel', 'True', ...
-        'Title', sprintf('Confusion matrix (%s set)', whichSet));
+        'Title', sprintf('Confusion matrix (%s set)', whichSet));  % draw the confusion matrix
 end
 
 function out = ternary(c, a, b)
-% small helper: a if c is true, else b
-if c, out = a; else, out = b; end
+% gives a if c is true, otherwise b
+if c, out = a; else, out = b; end               % choose a or b
 end

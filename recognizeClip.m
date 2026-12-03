@@ -1,10 +1,8 @@
 function R = recognizeClip(file, TPL, P, doSpeak)
-% RECOGNIZECLIP  Full pipeline for one clip: video -> label -> speech.
-% Step 1 (segment gloves) is in extractTrack, everything after it is in
-% classifyTrack, which the live webcam version (liveDemo) uses too.
+% recognizes one video clip and can play the audio
 
-if nargin < 4, doSpeak = false; end
+if nargin < 4, doSpeak = false; end          % by default do not play audio
 
-T = extractTrack(file, P);                   % step 1: masks and centroids
-R = classifyTrack(T, TPL, P, doSpeak, file); % steps 2-6
+T = extractTrack(file, P);                   % find the gloves in all frames
+R = classifyTrack(T, TPL, P, doSpeak, file); % find the sign and play the audio
 end

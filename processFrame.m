@@ -1,24 +1,22 @@
 function [mask, f, fr] = processFrame(fr, P)
-% PROCESSFRAME  Step 0+1 for ONE frame: resize, rotate, segment the gloves.
-% Shared by extractTrack (video files) and liveDemo (webcam), so both paths
-% use exactly the same preprocessing.
-% Output: mask = glove mask, f = per-frame measurements, fr = the resized frame.
+% prepares one frame and finds the gloves in it
+% it is used for video clips and for the webcam, so both work the same way
 
-fr = imresize(fr, P.scale);                   % make it smaller -> faster
-if P.rotateDeg ~= 0
-    fr = imrotate(fr, P.rotateDeg);           % fix sideways video
+fr = imresize(fr, P.scale);                   % make the frame smaller
+if P.rotateDeg ~= 0                           % if rotation is needed
+    fr = imrotate(fr, P.rotateDeg);           % rotate the frame
 end
 
-[mask, st] = segmentGlove(fr, P);             % step 1: glove mask
+[mask, st] = segmentGlove(fr, P);             % find the gloves
 
-if isempty(st)                                % no hand visible in this frame
-    f = struct('cent', [NaN NaN], 'area', 0, 'nHands', 0, 'handSize', NaN);
+if isempty(st)                                % if no hand is visible
+    f = struct('cent', [NaN NaN], 'area', 0, 'nHands', 0, 'handSize', NaN);  % empty values
 else
-    A = [st.Area];                            % areas of the 1 or 2 blobs
-    C = reshape([st.Centroid], 2, []).';      % their centroids, one row per blob [x y]
-    f.cent     = sum(C .* A.', 1) / sum(A);   % area-weighted mean = centroid of the union
+    A = [st.Area];                            % areas of the hands
+    C = reshape([st.Centroid], 2, []).';      % centres of the hands, one row per hand
+    f.cent     = sum(C .* A.', 1) / sum(A);   % common centre of both hands
     f.area     = sum(A);                      % total hand area
-    f.nHands   = numel(A);                    % 1 or 2 blobs
-    f.handSize = sqrt(max(A));                % size of the bigger hand in pixels (scale unit)
+    f.nHands   = numel(A);                    % number of hands
+    f.handSize = sqrt(max(A));                % size of the bigger hand in pixels
 end
 end

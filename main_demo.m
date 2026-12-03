@@ -1,28 +1,24 @@
-%% MAIN_DEMO  Run the whole system on one clip and hear the result.
-% Order of first use:
-%   1) put the renamed clips in the "videos" folder
-%   2) calibrateGloveHSV('videos/S03_B_r01.mp4', 1.5)   -> glove thresholds
-%   3) run this script (it builds templates the first time)
-%   4) makeSpeechCache(config_params())                 -> audio (once, needs Piper)
+% runs the whole system on one video clip and plays the result
+% before the first run put the clips in the videos folder and calibrate the glove colour
 
-clear; clc; close all;
-P = config_params();                         % all settings
+clear; clc; close all;                       % clean the workspace, the command window and the figures
+P = config_params();                         % load settings
 
-if isfile(P.tplFile)
-    load(P.tplFile, 'TPL');                  % templates already made
+if isfile(P.tplFile)                         % if templates are already saved
+    load(P.tplFile, 'TPL');                  % load them
 else
-    TPL = buildTemplates(P);                 % first run: make them from the r01 clips
+    TPL = buildTemplates(P);                 % otherwise make them from the r01 clips
 end
 
-file = findClip(P, 4, "V", 1);          % <- change sign id / key / repetition here
-R = recognizeClip(file, TPL, P, true);       % true = play the audio
+file = findClip(P, 4, "V", 1);               % choose the clip, change the sign number, name and repetition here
+R = recognizeClip(file, TPL, P, true);       % recognize the clip and play the audio
 
 fprintf('\nFile: %s\nRecognized: %s   (static = %d)\nLatency: %.0f ms\n', ...
-        file, R.label, R.isStatic, 1000 * R.latency);
-if ~R.isStatic
-    [ds, o] = sort(R.dAll);                  % show the 3 closest templates
-    for k = 1:3
-        fprintf('  %d. %-16s DTW = %.3f\n', k, TPL.dyn(o(k)).key, ds(k));
+        file, R.label, R.isStatic, 1000 * R.latency);  % print the result
+if ~R.isStatic                               % for a dynamic sign
+    [ds, o] = sort(R.dAll);                  % sort the templates by distance
+    for k = 1:3                              % take the 3 closest
+        fprintf('  %d. %-16s DTW = %.3f\n', k, TPL.dyn(o(k)).key, ds(k));  % and print them
     end
 end
-showResult(R);
+showResult(R);                               % show the pictures

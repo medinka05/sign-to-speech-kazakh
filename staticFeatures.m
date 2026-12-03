@@ -1,51 +1,48 @@
 function F = staticFeatures(mask, P)
-% STATICFEATURES  Step 2: skeleton, palm centre and finger features of ONE hand.
-%  - palm centre = maximum of the distance transform (Raheja et al. [12])
-%  - 1-pixel skeleton by thinning (Jain & Kumar [10]); short end branches are
-%    pruned with a length threshold (simplified version of Shen et al. [11])
-%  - skeleton endpoints far from the palm = extended fingers (Chen et al. [2])
-%  - finger number / direction / distance as in Li & Zhang [4]
+% finds the skeleton, palm centre and fingers of one hand
+% palm centre is the point farthest from the edge of the hand
+% skeleton end points far from the palm are the fingers
 
 F = struct('nFingers', -1, 'meanAng', NaN, 'spreadAng', 0, 'maxDist', 0, ...
            'solidity', NaN, 'aspect', NaN, 'palm', [NaN NaN], 'r', NaN, ...
-           'tips', zeros(0,2), 'skel', false(size(mask)), 'mask', mask);  % defaults (empty hand)
+           'tips', zeros(0,2), 'skel', false(size(mask)), 'mask', mask);  % default values for an empty hand
 
-mask = bwareafilt(mask, 1);              % static letters are one-handed: keep the biggest blob
-if ~any(mask(:))                         % no hand -> return defaults (nFingers = -1)
-    return;
+mask = bwareafilt(mask, 1);              % keep only the biggest hand
+if ~any(mask(:))                         % if there is no hand
+    return;                              % return the default values
 end
-mask = imfill(mask, 'holes');            % solid hand shape
-F.mask = mask;
+mask = imfill(mask, 'holes');            % fill holes in the hand
+F.mask = mask;                           % save the mask
 
-D = bwdist(~mask);                       % distance of every hand pixel to the nearest background pixel
-[r, iMax] = max(D(:));                   % largest distance = radius of the biggest circle inside the hand
-[py, px]  = ind2sub(size(D), iMax);      % its position = palm centre [12]
-F.palm = [px py];
-F.r    = r;                              % palm radius, used as the size unit for the hand
+D = bwdist(~mask);                       % distance of every hand pixel to the edge
+[r, iMax] = max(D(:));                   % biggest distance, this is the palm radius
+[py, px]  = ind2sub(size(D), iMax);      % position of that point, the palm centre
+F.palm = [px py];                        % save the palm centre
+F.r    = r;                              % save the palm radius
 
-minBranch = max(3, round(P.minBranchFrac * r));       % prune length in pixels (at least 3)
-sk = bwskel(mask, 'MinBranchLength', minBranch);      % thin to 1 pixel + remove short spurs [10],[11]
-F.skel = sk;
+minBranch = max(3, round(P.minBranchFrac * r));       % shortest branch we keep, at least 3 pixels
+sk = bwskel(mask, 'MinBranchLength', minBranch);      % thin the hand to a 1 pixel skeleton and remove short branches
+F.skel = sk;                                          % save the skeleton
 
-[ey, ex] = find(bwmorph(sk, 'endpoints'));  % skeleton endpoints (row = y, col = x)
-dx = ex - px;                               % vector palm centre -> endpoint
-dy = py - ey;                               % minus because image y goes DOWN, we want y UP
-dist = hypot(dx, dy) / r;                   % distance in palm radii (size independent)
-ang  = atan2d(dy, dx);                      % direction in degrees: 0 = right, 90 = up, -90 = down
+[ey, ex] = find(bwmorph(sk, 'endpoints'));  % end points of the skeleton
+dx = ex - px;                               % horizontal distance from the palm
+dy = py - ey;                               % vertical distance from the palm, up is positive
+dist = hypot(dx, dy) / r;                   % distance in palm radii
+ang  = atan2d(dy, dx);                      % direction in degrees, 90 is up and -90 is down
 
-isWrist = abs(ang + 90) < P.wristConeDeg;   % pointing straight down = the wrist / glove cuff
-tip = (dist > P.tipDistFactor) & ~isWrist;  % far from the palm and not the wrist = extended finger
+isWrist = abs(ang + 90) < P.wristConeDeg;   % end points pointing down are the wrist
+tip = (dist > P.tipDistFactor) & ~isWrist;  % far from the palm and not the wrist means a finger
 
-F.nFingers = nnz(tip);                       % number of extended fingers (branches)
-F.tips     = [ex(tip) ey(tip)];              % fingertip positions (for plotting)
-if F.nFingers > 0
-    a = ang(tip);
-    F.meanAng   = atan2d(mean(sind(a)), mean(cosd(a)));  % circular mean (so 170 and -170 average to 180)
+F.nFingers = nnz(tip);                       % number of fingers
+F.tips     = [ex(tip) ey(tip)];              % fingertip positions
+if F.nFingers > 0                            % if there are fingers
+    a = ang(tip);                            % their directions
+    F.meanAng   = atan2d(mean(sind(a)), mean(cosd(a)));  % average direction
     F.spreadAng = max(a) - min(a);                       % how wide the fingers are spread
-    F.maxDist   = max(dist(tip));                        % longest finger in palm radii
+    F.maxDist   = max(dist(tip));                        % length of the longest finger
 end
 
-st = regionprops(mask, 'Solidity', 'BoundingBox');  % shape descriptors of the whole hand
-F.solidity = st(1).Solidity;                        % area / convex hull area: fist ~ high, spread fingers ~ low
-F.aspect   = st(1).BoundingBox(4) / st(1).BoundingBox(3);  % height / width of the hand box
+st = regionprops(mask, 'Solidity', 'BoundingBox');  % shape values of the hand
+F.solidity = st(1).Solidity;                        % area divided by convex hull area, a fist is high
+F.aspect   = st(1).BoundingBox(4) / st(1).BoundingBox(3);  % height divided by width
 end

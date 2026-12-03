@@ -1,13 +1,10 @@
 function V = vocabulary()
-% VOCABULARY  The 20 signs of the system (Table II of the report).
-% key   = ASCII name used in the video file names (no Kazakh letters in file names,
-%         they break on some Windows / MATLAB setups)
-% textKK = what Piper will say
-% hands  = 1 or 2 (Table II), used as a soft hint in DTW matching
-% NOTE: save this file as UTF-8 (default in MATLAB R2020a+) so Kazakh letters stay correct.
+% list of the 20 signs of the project
+% key is the name used in file names, then the kazakh text that piper says, hands is 1 or 2
+% save this file as utf-8 so the kazakh letters stay correct
 
 data = {
-%  id  key               textKK            english               type       hands
+%  id, key, kazakh text, english, type, hands
     1, "A",              "А",              "letter A",           "static",  1
     2, "AE",             "Ә",              "letter AE",          "static",  1
     3, "B",              "Б",              "letter B",           "static",  1
@@ -30,7 +27,7 @@ data = {
    20, "keshirim_surau", "Кешірім сұрау",  "to apologize",       "dynamic", 2
 };
 
-V = table([data{:,1}]', string(data(:,2)), string(data(:,3)), ...  % build columns one by one
+V = table([data{:,1}]', string(data(:,2)), string(data(:,3)), ...
           string(data(:,4)), string(data(:,5)), [data{:,6}]', ...
-          'VariableNames', {'id','key','textKK','english','type','hands'});
+          'VariableNames', {'id','key','textKK','english','type','hands'});  % put the list into a table
 end

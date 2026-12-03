@@ -1,21 +1,17 @@
 function X = trajFeature(T, a, b, P)
-% TRAJFEATURE  Step 5a: hand trajectory of a dynamic sign, normalized.
-% Like Li et al. [6]: the centroid of the hand region in each frame forms the
-% trajectory. We normalize it for position (subtract the mean point) and for
-% scale (divide by hand size), as written in Section III-C.
-% Output X is 2 x N (row 1 = x, row 2 = y), the format dtw() expects:
-% rows = channels, columns = time samples.
+% makes the hand path of a dynamic sign
+% the path is moved to the centre and divided by hand size, so place and distance do not matter
 
-idx = a:b;                                     % active frames only
-C = T.cent(idx, :);                            % centroid of the union of both hands, N x 2
+idx = a:b;                                     % frames of the sign
+C = T.cent(idx, :);                            % hand centres in these frames
 
-for d = 1:2                                    % frames where the glove was lost -> fill the gap
-    C(:,d) = fillmissing(C(:,d), 'linear', 'EndValues', 'nearest');
+for d = 1:2                                    % for x and y
+    C(:,d) = fillmissing(C(:,d), 'linear', 'EndValues', 'nearest');  % fill frames where the glove was lost
 end
-C = movmean(C, P.smoothWin, 1);                % smooth out jitter
+C = movmean(C, P.smoothWin, 1);                % smooth the path
 
 hs = median(T.handSize(idx), 'omitnan');       % hand size in pixels
-C = (C - mean(C, 1)) / hs;                     % position-free and scale-free trajectory
+C = (C - mean(C, 1)) / hs;                     % move to the centre and divide by hand size
 
-X = C.';                                       % 2 x N for dtw
+X = C.';                                       % turn it so rows are x and y, as dtw needs
 end

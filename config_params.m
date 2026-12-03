@@ -1,89 +1,71 @@
 function P = config_params()
-% CONFIG_PARAMS  All settings and thresholds of the pipeline in one place.
-% Every number here is a "knob". Change them here, never inside other files.
-% Values marked (TUNE) must be checked on the tuning clips (reps 02-06).
+% all settings and thresholds of the project in one place
+% if you want to change a number, change it here and not in other files
 
-%% ---------- Folders ----------
-P.dataDir  = fullfile(pwd, 'videos');   % where the renamed clips are (S01_A_r01.mp4 ...)
-P.audioDir = fullfile(pwd, 'audio');    % where the cached Piper .wav files go
-P.tplFile  = fullfile(pwd, 'templates.mat');  % saved templates (rules + DTW trajectories)
-P.calibFile = fullfile(pwd, 'glove_hsv.mat'); % saved glove colour thresholds
+P.dataDir  = fullfile(pwd, 'videos');          % folder with the video clips
+P.audioDir = fullfile(pwd, 'audio');           % folder with the audio files
+P.tplFile  = fullfile(pwd, 'templates.mat');   % file with the saved templates
+P.calibFile = fullfile(pwd, 'glove_hsv.mat');  % file with the saved glove colour limits
 
-%% ---------- Video reading ----------
-P.scale     = 0.4;  % resize factor: 1080x1920 -> 432x768. Faster, hand is still ~80 px wide
-P.frameStep = 2;    % use every 2nd frame: 60 fps -> 30 fps. Enough for hand motion, 2x faster
-P.rotateDeg = 0;    % iPhone portrait clips may come out sideways in MATLAB. Set 90, -90 or 180 if so
+P.scale     = 0.4;  % make frames smaller, 1080x1920 becomes 432x768, the hand is still about 80 px
+P.frameStep = 2;    % use every second frame, 60 fps becomes 30 fps
+P.rotateDeg = 0;    % rotate the video if it is sideways, for example 90, -90 or 180
 
-%% ---------- Glove segmentation in HSV (TUNE with calibrateGloveHSV) ----------
-% rgb2hsv gives H, S, V in [0,1]. Blue hue is about 200-260 deg -> 0.55-0.72.
-% The shirt is dark navy (same hue!), so we separate glove and shirt by
-% brightness V and saturation S: the glove is bright and strong, the shirt is dark.
+% blue is about 0.55 to 0.72 in hue, the navy shirt has the same hue but is darker
 P.hMin = 0.55;  P.hMax = 0.72;   % hue range of the glove
-P.sMin = 0.40;                   % minimum saturation (removes grey / white / beige wall)
-P.vMin = 0.30;                   % minimum brightness (removes the dark navy shirt)
+P.sMin = 0.40;                   % minimum saturation, removes the grey and beige wall
+P.vMin = 0.30;                   % minimum brightness, removes the dark shirt
 
-%% ---------- Morphology ----------
-P.openR  = 1;        % opening disk radius: removes single noisy pixels
-P.closeR = 2;        % closing disk radius: small on purpose, a big one would glue fingers together
-P.minHandFrac = 0.002; % blobs smaller than 0.2% of the frame are noise, not a hand
+P.openR  = 1;          % size of the opening, removes small noise dots
+P.closeR = 2;          % size of the closing, small so the fingers do not stick together
+P.minHandFrac = 0.002; % blobs smaller than 0.2 percent of the frame are noise
 
-%% ---------- Start / end of the sign (rest trimming) ----------
-P.restRadius = 0.6;  % hand is "still at rest" while it is closer than 0.6 hand-sizes to the rest position
+P.restRadius = 0.6;    % hand is at rest if it is closer than 0.6 hand sizes to the rest position
 
-%% ---------- Static / dynamic decision (TUNE) ----------
-P.smoothWin     = 5;     % moving-average window (frames)
-P.stillSpeedThr = 0.4;   % below 0.5 hand-sizes/s = "still"
-P.minHoldSec    = 0.5;   % still for >= 0.8 s -> static letter
-P.twoHandFrac   = 0.3;   % >30% of frames with 2 blobs -> two hands
-% if >30% of active frames have 2 blobs -> two-handed sign
+P.smoothWin     = 5;     % how many frames we average to remove shaking
+P.stillSpeedThr = 0.4;   % slower than 0.4 hand sizes per second means the hand is still
+P.minHoldSec    = 0.5;   % still for 0.5 seconds or more means a static letter
+P.twoHandFrac   = 0.3;   % two blobs in more than 30 percent of frames means a two handed sign
 
-%% ---------- Skeleton and fingers (TUNE) ----------
-P.minBranchFrac = 0.35;  % skeleton branches shorter than 0.35*palm radius are pruned (noise)
-P.tipDistFactor = 1.6;   % an endpoint farther than 1.6*palm radius from palm centre = extended finger
-P.wristConeDeg  = 35;    % endpoints pointing straight down (+-35 deg) are the wrist, not a finger
+P.minBranchFrac = 0.35;  % skeleton branches shorter than 0.35 palm radius are removed
+P.tipDistFactor = 1.6;   % an end point farther than 1.6 palm radius is a finger
+P.wristConeDeg  = 35;    % end points that point down within 35 degrees are the wrist
 
-%% ---------- Static IF-THEN rule tolerances (TUNE) ----------
-P.fingerTol   = 0;     % finger count must match exactly
-P.solidityTol = 0.06;  % solidity may differ by at most 0.06
-P.aspectTol   = 0.25;  % height/width ratio may differ by at most 0.25
-P.angleTol    = 25;    % mean finger direction may differ by at most 25 deg
+P.fingerTol   = 0;     % finger count must be exactly the same
+P.solidityTol = 0.06;  % solidity can differ by 0.06
+P.aspectTol   = 0.25;  % height to width ratio can differ by 0.25
+P.angleTol    = 25;    % finger direction can differ by 25 degrees
 
-%% ---------- Dynamic signs: DTW (TUNE) ----------
-P.startFrac     = 0.15;  % handshape is measured 15% into the motion (for signs with same path)
-P.dtwWindowFrac = 0.2;   % warping window = 20% of the longer sequence (restricted path, like [6])
-P.handPenalty   = 1.5;   % DTW distance x1.5 if template has a different number of hands
-P.tieRatio      = 1.15;  % 2nd best within 15% of best -> use finger count to break the tie
-P.rejectThr     = Inf;   % above this DTW distance -> "unknown". Set it after tuning (e.g. 0.8)
+P.startFrac     = 0.15;  % hand shape is checked at 15 percent of the motion
+P.dtwWindowFrac = 0.2;   % dtw window is 20 percent of the longer path
+P.handPenalty   = 1.5;   % distance is multiplied by 1.5 if the number of hands is different
+P.tieRatio      = 1.15;  % if the second best is within 15 percent, finger count decides
+P.rejectThr     = Inf;   % if the distance is bigger than this, the sign is unknown
 
-%% ---------- Data split (Section III-B of the report) ----------
-P.templateRep = 1;       % r01 = template
-P.tuneReps    = 2:6;     % r02-r06 = tuning thresholds
-P.testReps    = 7:15;    % r07-r15 = test only
+P.templateRep = 1;       % repetition 1 is the template
+P.tuneReps    = 2:6;     % repetitions 2 to 6 are for tuning
+P.testReps    = 7:15;    % repetitions 7 to 15 are for the final test
 
-%% ---------- Text-to-speech (Piper) ----------
-P.piperExe   = fullfile(pwd, 'piper', 'piper.exe');
-P.piperModel = fullfile(pwd, 'piper', 'kk_KZ-issai-high.onnx');    % Kazakh voice model (+ its .onnx.json next to it)
+P.piperExe   = fullfile(pwd, 'piper', 'piper.exe');                % path to the piper program
+P.piperModel = fullfile(pwd, 'piper', 'kk_KZ-issai-high.onnx');    % kazakh voice model from issai
 
-%% ---------- Live webcam mode (liveDemo.m) ----------
-P.liveCamera      = 1;          % webcam index or name, see webcamlist (a phone can be a webcam too)
-P.liveResolution  = '640x480';  % '' = camera default. Bigger = slower
-P.liveScale       = 1.0;        % 640x480 is already small. Use ~0.5 for 1280x720
+P.liveCamera      = 1;          % number of the webcam, see webcamlist
+P.liveResolution  = '640x480';  % camera resolution, empty means default
+P.liveScale       = 1.0;        % resize factor for the camera, use 0.5 for 1280x720
 P.liveRotateDeg   = 0;          % rotate the camera image if needed
-P.liveMirror      = false;      % true if the camera gives a mirrored (selfie) image;
-                                %   templates were recorded NOT mirrored, left/right matters for DTW
-P.liveCalibFile   = fullfile(pwd, 'glove_hsv_live.mat');  % live lighting differs -> own thresholds
-P.liveRestSec     = 2;          % at start: hold hands at rest this long -> learn rest position
-P.liveRestRadius  = 1.0;        % hand closer than this many hand-sizes to rest = "at rest" (TUNE)
-P.liveStartFrames = 3;          % away from rest for this many frames in a row -> sign started
-P.liveEndSec      = 0.4;        % back at rest (or hands gone) this long -> sign finished
-P.livePreSec      = 0.3;        % rest frames kept before the start (activeRange expects some rest)
-P.liveMinSec      = 0.3;        % shorter movements are ignored (twitches)
-P.liveMaxSec      = 5;          % longer than this -> classify anyway, then wait for rest
+P.liveMirror      = false;      % true if the camera image is mirrored like a selfie
+P.liveCalibFile   = fullfile(pwd, 'glove_hsv_live.mat');  % glove colour limits for the webcam
+P.liveRestSec     = 2;          % how long to hold the hands at rest at the start
+P.liveRestRadius  = 1.0;        % hand is at rest if it is closer than this many hand sizes
+P.liveStartFrames = 3;          % hand away from rest for 3 frames means the sign started
+P.liveEndSec      = 0.4;        % hand back at rest for 0.4 seconds means the sign ended
+P.livePreSec      = 0.3;        % rest frames we keep before the sign
+P.liveMinSec      = 0.3;        % shorter movements are ignored
+P.liveMaxSec      = 5;          % longer signs are checked anyway
 
-%% ---------- Load calibrated glove thresholds if they exist ----------
-if isfile(P.calibFile)                 % calibrateGloveHSV saved better numbers?
+if isfile(P.calibFile)                 % if we saved glove limits before
     C = load(P.calibFile);             % load them
-    P.hMin = C.hMin; P.hMax = C.hMax;  % and overwrite the defaults above
-    P.sMin = C.sMin; P.vMin = C.vMin;
+    P.hMin = C.hMin; P.hMax = C.hMax;  % use the saved hue limits
+    P.sMin = C.sMin; P.vMin = C.vMin;  % use the saved saturation and brightness limits
 end
 end
